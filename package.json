@@ -5,7 +5,9 @@
   "scripts": {
     "dev": "next dev --turbopack",
     "build": "next build --turbopack",
-    "start": "next start"
+    "start": "next start",
+    "dev:mock": "node scripts/dev-mock.mjs",
+    "test:api": "node --test scripts/test-api.mjs"
   },
   "dependencies": {
     "@supabase/ssr": "^0.8.0",
@@ -19,9 +21,11 @@
     "react-dom": "^19.2.0",
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
+    "sharp": "^0.35.6",
     "supercluster": "^8.0.1"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@tailwindcss/postcss": "^4.3.5",
     "tailwindcss": "^4.3.5"
   }

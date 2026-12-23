@@ -13,6 +13,8 @@ import PersonDetailsCard from "./PersonDetailsCard";
 import AddPersonButton from "./AddPersonButton";
 import AddPersonCard from "./AddPersonCard";
 import Notification from "./Notification";
+import ApiKeysButton from "./ApiKeysButton";
+import ApiKeysCard from "./ApiKeysCard";
 import LogoutButton from "./LogoutButton";
 import ZoomControls from "./ZoomControls";
 import { supabase } from '@/lib/supabase';
@@ -31,6 +33,7 @@ export default function Home() {
   const [selectedPerson, setSelectedPerson] = useState(null);
   const [detailedPerson, setDetailedPerson] = useState(null); // For the details card
   const [isAddPersonOpen, setIsAddPersonOpen] = useState(false);
+  const [isApiKeysOpen, setIsApiKeysOpen] = useState(false);
   const [notification, setNotification] = useState(null); // {message, type}
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [people, setPeople] = useState([])
@@ -490,6 +493,13 @@ export default function Home() {
             await supabase.auth.signOut()
             router.push("/login")
           }} />
+          <ApiKeysButton onClick={() => setIsApiKeysOpen(true)} />
+          {isApiKeysOpen && (
+            <ApiKeysCard
+              onClose={() => setIsApiKeysOpen(false)}
+              onNotification={setNotification}
+            />
+          )}
         </>
       )}
 

@@ -1,12 +1,7 @@
 import DOMPurify from 'isomorphic-dompurify';
+import { INPUT_LIMITS } from './limits';
 
-// Input length limits
-export const INPUT_LIMITS = {
-  NAME: 100,
-  BIO: 5000,
-  LOCATION_LABEL: 200,
-  CONNECTION: 50,
-};
+export { INPUT_LIMITS };
 
 /**
  * Sanitize text input to prevent XSS attacks
