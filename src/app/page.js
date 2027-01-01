@@ -7,7 +7,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import Supercluster from "supercluster";
 import { forceSimulation, forceCollide, forceX, forceY } from "d3-force";
 import styles from "./page.module.css";
-import { getLocationsWithPeople, getPersonById, getPeopleWithLocations } from "@/lib/api";
+import { getLocationsWithPeople, getPeopleWithLocations } from "@/lib/api";
 import SearchBar from "./SearchBar";
 import PersonDetailsCard from "./PersonDetailsCard";
 import AddPersonButton from "./AddPersonButton";
@@ -28,10 +28,8 @@ export default function Home() {
   const mapContainerRef = useRef(null);
   const mapRef = useRef(null);
   const markersRef = useRef({});
-  const markerElementsRef = useRef({});
   const mapInitializedRef = useRef(false); // Track if map has been initialized
   const [selectedPerson, setSelectedPerson] = useState(null);
-  const [detailedPerson, setDetailedPerson] = useState(null); // For the details card
   const [isAddPersonOpen, setIsAddPersonOpen] = useState(false);
   const [isApiKeysOpen, setIsApiKeysOpen] = useState(false);
   const [notification, setNotification] = useState(null); // {message, type}
@@ -130,7 +128,6 @@ export default function Home() {
     // Clear selection when clicking on the map
     map.on("click", () => {
       setSelectedPerson(null);
-      setDetailedPerson(null);
     });
 
     return () => {
@@ -143,12 +140,17 @@ export default function Home() {
 
   // Add markers with clustering whenever locationsWithPeople changes
   useEffect(() => {
-    if (!mapRef.current || locationsWithPeople.length === 0) return;
+    if (!mapRef.current) return;
 
     const map = mapRef.current;
 
     // Create supercluster index
     const supercluster = new Supercluster({
+      // A cluster stays highlighted while any of its locations belongs to the selection.
+      map: ({ personId }) => ({ hasSelection: personId === selectedPerson?.id }),
+      reduce: (group, child) => {
+        group.hasSelection ||= child.hasSelection;
+      },
       radius: 60, // Cluster radius in pixels
       maxZoom: 12, // Max zoom to cluster points on (lower = breaks apart sooner)
     });
@@ -237,20 +239,26 @@ export default function Home() {
       // Clear existing markers
       Object.values(markersRef.current).forEach(marker => marker.remove());
       markersRef.current = {};
-      markerElementsRef.current = {};
 
       clusters.forEach((cluster) => {
         const [lng, lat] = cluster.geometry.coordinates;
         const isCluster = cluster.properties.cluster;
 
+        const matches = isCluster
+          ? cluster.properties.hasSelection
+          : cluster.properties.personId === selectedPerson?.id;
+        // MapLibre writes opacity inline, overriding CSS classes.
+        const opacity = selectedPerson && !matches ? 0.3 : 1;
+        const el = document.createElement("div");
+        el.className = styles.marker;
+        if (matches) el.classList.add(styles.markerHighlighted);
+        el.style.width = "70px";
+        el.style.height = "70px";
+
         if (isCluster) {
           // Create cluster marker
           const count = cluster.properties.point_count;
-          const el = document.createElement("div");
-          el.className = "cluster-marker";
-          el.style.width = "70px";
-          el.style.height = "70px";
-          el.style.borderRadius = "50%";
+          el.classList.add("cluster-marker");
           el.style.backgroundColor = "#eff6ff";
           el.style.color = "#1d4ed8";
           el.style.display = "flex";
@@ -258,13 +266,11 @@ export default function Home() {
           el.style.justifyContent = "center";
           el.style.fontSize = "18px";
           el.style.fontWeight = "bold";
-          el.style.cursor = "pointer";
-          el.style.border = "3px solid white";
-          el.style.boxShadow = "0 2px 8px rgba(0, 0, 0, 0.3)";
           el.textContent = count;
 
           // Click to zoom into cluster
-          el.addEventListener("click", () => {
+          el.addEventListener("click", (event) => {
+            event.stopPropagation();
             const expansionZoom = Math.min(
               supercluster.getClusterExpansionZoom(cluster.id),
               20
@@ -276,7 +282,7 @@ export default function Home() {
             });
           });
 
-          const marker = new Marker({ element: el })
+          const marker = new Marker({ element: el, opacity })
             .setLngLat([lng, lat])
             .addTo(map);
 
@@ -284,27 +290,19 @@ export default function Home() {
         } else {
           // Create individual marker
           const { personId, profilePicture } = cluster.properties;
-          const el = document.createElement("div");
-          el.className = styles.marker;
           el.style.backgroundImage = `url("${profilePicture}")`;
-          el.style.width = "70px";
-          el.style.height = "70px";
           el.dataset.personId = personId;
-
-          // Add click handler to show person details
-          el.addEventListener("click", async (e) => {
-            e.stopPropagation();
-            const personWithLocations = await getPersonById(personId);
-            setDetailedPerson(personWithLocations);
+          el.addEventListener("click", (event) => {
+            event.stopPropagation();
+            setSelectedPerson(people.find(person => person.id === personId));
           });
 
-          const marker = new Marker({ element: el })
+          const marker = new Marker({ element: el, opacity })
             .setLngLat([lng, lat])
             .addTo(map);
 
           const key = `${personId}-${cluster.properties.locationId}`;
           markersRef.current[key] = marker;
-          markerElementsRef.current[key] = el;
         }
       });
     }
@@ -312,42 +310,16 @@ export default function Home() {
     // Initial render
     updateMarkers();
 
-    // Update on zoom/move
-    map.on("zoom", updateMarkers);
-    map.on("move", updateMarkers);
+    // MapLibre positions markers during gestures. Regroup once the camera settles.
+    map.on("moveend", updateMarkers);
+    return () => map.off("moveend", updateMarkers);
+  }, [locationsWithPeople, people, selectedPerson]);
 
-    return () => {
-      map.off("zoom", updateMarkers);
-      map.off("move", updateMarkers);
-    };
-  }, [locationsWithPeople]); // Re-run when locations change
-
-  // Handle person selection from search
-  useEffect(() => {
-    // Reset all markers to default state
-    Object.values(markerElementsRef.current).forEach((el) => {
-      el.classList.remove(styles.markerHighlighted);
-      el.classList.remove(styles.markerDimmed);
-    });
-
-    if (!selectedPerson || !mapRef.current) return;
-
-    // Find all locations for the selected person
-    const personLocations = locationsWithPeople.filter(
-      (loc) => loc.person.id === selectedPerson.id
-    );
-
-    if (personLocations.length === 0) return;
-
-    // Highlight selected person's markers and dim others
-    Object.entries(markerElementsRef.current).forEach(([key, el]) => {
-      const personId = parseInt(el.dataset.personId);
-      if (personId === selectedPerson.id) {
-        el.classList.add(styles.markerHighlighted);
-      } else {
-        el.classList.add(styles.markerDimmed);
-      }
-    });
+  // Searching frames the contact. A marker click preserves the current camera.
+  function selectFromSearch(person) {
+    setSelectedPerson(person);
+    if (!person?.locations.length || !mapRef.current) return;
+    const personLocations = person.locations;
 
     // If person has only one location, fly to it
     if (personLocations.length === 1) {
@@ -369,14 +341,7 @@ export default function Home() {
         duration: 2000,
       });
     }
-
-    // Update the detailed person card
-    async function loadPersonDetails() {
-      const personWithLocations = await getPersonById(selectedPerson.id);
-      setDetailedPerson(personWithLocations);
-    }
-    loadPersonDetails();
-  }, [selectedPerson]);
+  }
 
   // Don't render map until authenticated (after all hooks are called)
   if (isLoading || !isAuthenticated) {
@@ -387,10 +352,14 @@ export default function Home() {
     <div className={styles.container}>
       <div ref={mapContainerRef} className={styles.mapContainer} />
       <div className={styles.searchBarOverlay}>
-        <SearchBar people={people} onSelectPerson={setSelectedPerson} />
+        <SearchBar
+          people={people}
+          selectedPerson={selectedPerson}
+          onSelectPerson={selectFromSearch}
+        />
         <PersonDetailsCard
-          person={detailedPerson}
-          onClose={() => setDetailedPerson(null)}
+          person={selectedPerson}
+          onClose={() => setSelectedPerson(null)}
           onNotification={setNotification}
           onSave={async (updatedPerson) => {
             try {
@@ -403,7 +372,7 @@ export default function Home() {
               })
 
               // Update the details card immediately
-              setDetailedPerson(result);
+              setSelectedPerson(result);
 
               // Refresh data
               const updatedPeople = await getPeopleWithLocations()
@@ -436,7 +405,6 @@ export default function Home() {
               setLocationsWithPeople(updatedLocations);
 
               // Clear selection
-              setDetailedPerson(null);
               setSelectedPerson(null);
 
               setNotification({

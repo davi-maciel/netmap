@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { getAvatarUrl } from "../lib/avatar";
 import { sanitizeText } from "../lib/sanitize";
 
@@ -12,9 +12,14 @@ import { sanitizeText } from "../lib/sanitize";
  * - Smooth transitions
  */
 
-const SearchBar = ({ people, onSelectPerson }) => {
+const SearchBar = ({ people, selectedPerson, onSelectPerson }) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [showResults, setShowResults] = useState(false);
+
+  useEffect(() => {
+    setSearchQuery(selectedPerson ? `${selectedPerson.first_name} ${selectedPerson.last_name}` : "");
+    setShowResults(false);
+  }, [selectedPerson]);
 
   // Filter people based on search query
   const filteredPeople = searchQuery.trim()
