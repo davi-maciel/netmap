@@ -1,3 +1,15 @@
+/* Fill the space beside a portrait without cropping the foreground photo. */
+.photoBackdrop {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: blur(18px);
+  transform: scale(1.25);
+  opacity: 0.75;
+}
+
 .container {
   width: 100%;
   height: 100vh;

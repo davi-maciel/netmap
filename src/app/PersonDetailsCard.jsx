@@ -1,5 +1,7 @@
 "use client";
 
+import stylesMap from "./page.module.css";
+
 import React, { useState, useEffect } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -229,6 +231,11 @@ const PersonDetailsCard = ({
     }
   };
 
+  const photo = isEditing ? formData.profilePicture : person.profile_picture_url;
+  const avatar = isEditing
+    ? getAvatarUrl(formData.firstName, formData.lastName, photo)
+    : getAvatarUrl(person.first_name, person.last_name, photo);
+
   return (
     <div
       className="mt-4 bg-white/80 backdrop-blur-md border border-white/30 rounded-xl shadow-xl overflow-hidden flex flex-col"
@@ -238,22 +245,11 @@ const PersonDetailsCard = ({
     >
       {/* Profile Picture Header */}
       <div className="relative h-64 overflow-hidden group">
+        {photo && <img src={photo} alt="" className={stylesMap.photoBackdrop} />}
         <img
-          src={
-            isEditing
-              ? getAvatarUrl(
-                  formData.firstName,
-                  formData.lastName,
-                  formData.profilePicture
-                )
-              : getAvatarUrl(
-                  person.first_name,
-                  person.last_name,
-                  person.profile_picture_url
-                )
-          }
+          src={avatar}
           alt={`${person.first_name} ${person.last_name}`}
-          className="w-full h-full object-cover object-top"
+          className={`relative w-full h-full ${photo ? "object-contain" : "object-cover"}`}
         />
 
         {/* Edit Overlay - Only shows in edit mode */}
