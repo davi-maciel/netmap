@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { getAvatarUrl } from "../lib/avatar";
-import { sanitizeText } from "../lib/sanitize";
+import { indexPeople, searchPeople } from "../lib/peopleSearch.mjs";
 
 /**
  * SearchBar - Soft Glass/Frosted Effect
@@ -21,19 +21,11 @@ const SearchBar = ({ people, selectedPerson, onSelectPerson }) => {
     setShowResults(false);
   }, [selectedPerson]);
 
-  // Filter people based on search query
-  const filteredPeople = searchQuery.trim()
-    ? people.filter((person) => {
-        const fullName =
-          `${person.first_name} ${person.last_name}`.toLowerCase();
-        return fullName.includes(searchQuery.toLowerCase());
-      })
-    : [];
+  const index = useMemo(() => indexPeople(people), [people]);
+  const filteredPeople = searchPeople(index, searchQuery);
 
   const handleInputChange = (e) => {
-    // Sanitize input to prevent XSS
-    const sanitized = sanitizeText(e.target.value, 100);
-    setSearchQuery(sanitized);
+    setSearchQuery(e.target.value);
     setShowResults(true);
   };
 
@@ -56,7 +48,7 @@ const SearchBar = ({ people, selectedPerson, onSelectPerson }) => {
   const handleSubmit = (e) => {
     e.preventDefault();
     if (filteredPeople.length > 0) {
-      handleSelectPerson(filteredPeople[0]);
+      handleSelectPerson(filteredPeople[0].person);
     }
   };
 
@@ -74,7 +66,9 @@ const SearchBar = ({ people, selectedPerson, onSelectPerson }) => {
             type="search"
             id="default-search"
             className="block w-full h-12 ps-16 pr-10 text-sm text-gray-900 border border-white/30 rounded-xl bg-white/80 backdrop-blur-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500 transition-all shadow-lg hover:bg-white/90"
-            placeholder="Search for people"
+            placeholder="Search names or bios"
+            spellCheck={false}
+            maxLength={100}
             value={searchQuery}
             onChange={handleInputChange}
             onFocus={() => setShowResults(true)}
@@ -108,10 +102,14 @@ const SearchBar = ({ people, selectedPerson, onSelectPerson }) => {
           )}
         </div>
 
-        {/* Search Results Dropdown */}
+        {showResults && searchQuery.trim() && !filteredPeople.length && (
+          <div role="status" className="absolute z-10 mt-2 w-full rounded-xl bg-white p-4 text-sm text-slate-600 shadow-lg">
+            No matching names or bios
+          </div>
+        )}
         {showResults && filteredPeople.length > 0 && (
           <div className="absolute z-10 mt-2 w-full bg-white/90 backdrop-blur-md border border-white/30 rounded-xl shadow-xl max-h-96 overflow-y-auto transition-all">
-            {filteredPeople.map((person) => (
+            {filteredPeople.map(({ person, snippet }) => (
               <div
                 key={person.id}
                 className="flex items-center gap-3 p-3 hover:bg-white/70 cursor-pointer border-b border-gray-200/50 last:border-b-0 transition-all first:rounded-t-xl last:rounded-b-xl"
@@ -124,14 +122,14 @@ const SearchBar = ({ people, selectedPerson, onSelectPerson }) => {
                     person.profile_picture_url
                   )}
                   alt={`${person.first_name} ${person.last_name}`}
-                  className="w-10 h-10 rounded-full object-cover"
+                  className="w-10 h-10 shrink-0 rounded-full object-cover"
                 />
-                <div>
-                  <div className="font-medium text-gray-900">
+                <div className="min-w-0">
+                  <div className="truncate font-medium text-gray-900">
                     {person.first_name} {person.last_name}
                   </div>
                   <div className="text-sm text-gray-600 truncate">
-                    {person.bio}
+                    {snippet}
                   </div>
                 </div>
               </div>
