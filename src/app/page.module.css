@@ -55,3 +55,26 @@
   box-shadow: 0 4px 16px rgba(59, 130, 246, 0.6);
   z-index: 1000 !important;
 }
+
+.bubbles {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  pointer-events: none;
+}
+.bubbles canvas {
+  position: absolute;
+  inset: 0 auto auto 0;
+  filter: drop-shadow(0 2px 4px #172d5133);
+}
+.bubbles .marker {
+  pointer-events: auto;
+  transition: box-shadow .2s ease, border-color .2s ease;
+  background-color: #eff6ff;
+}
+.bubbles .marker:disabled { pointer-events: none; }
+.cluster {
+  color: #1d4ed8;
+  font-size: 18px;
+  font-weight: bold;
+}

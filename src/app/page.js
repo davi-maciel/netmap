@@ -2,10 +2,9 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import maplibregl, { Marker } from "maplibre-gl";
+import maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
-import Supercluster from "supercluster";
-import { forceSimulation, forceCollide, forceX, forceY } from "d3-force";
+import { mountBubbles } from "./softSplit";
 import styles from "./page.module.css";
 import { getLocationsWithPeople, getPeopleWithLocations } from "@/lib/api";
 import LocationFilter from "./LocationFilter";
@@ -22,13 +21,12 @@ import { supabase } from '@/lib/supabase';
 import { addPerson } from '@/lib/api';
 import { updatePerson } from '@/lib/api';
 import { deletePerson } from '@/lib/api';
-import { getAvatarUrl } from '@/lib/avatar';
 
 export default function Home() {
   const router = useRouter();
   const mapContainerRef = useRef(null);
   const mapRef = useRef(null);
-  const markersRef = useRef({});
+  const bubblesRef = useRef(null);
   const mapInitializedRef = useRef(false); // Track if map has been initialized
   const [currentOnly, setCurrentOnly] = useState(false);
   const [selectedPerson, setSelectedPerson] = useState(null);
@@ -140,185 +138,28 @@ export default function Home() {
     };
   }, [isAuthenticated]); // Only depend on auth status
 
-  // Add markers with clustering whenever locationsWithPeople changes
   useEffect(() => {
-    if (!mapRef.current) return;
-
     const map = mapRef.current;
-
-    const hasVisibleSelection = selectedPerson?.locations.some(loc => !currentOnly || loc.is_current);
-
-    // Create supercluster index
-    const supercluster = new Supercluster({
-      // A cluster stays highlighted while any of its locations belongs to the selection.
-      map: ({ personId }) => ({ hasSelection: personId === selectedPerson?.id }),
-      reduce: (group, child) => {
-        group.hasSelection ||= child.hasSelection;
+    if (!map) return;
+    const visible = locationsWithPeople.filter(loc => !currentOnly || loc.is_current);
+    const bubbles = mountBubbles(map, visible, {
+      select(personId) {
+        setSelectedPerson(people.find(person => person.id === personId));
       },
-      radius: 60, // Cluster radius in pixels
-      maxZoom: 12, // Max zoom to cluster points on (lower = breaks apart sooner)
+      expand(center, zoom) {
+        map.flyTo({ center, zoom, duration: 1200 });
+      },
     });
+    bubblesRef.current = bubbles;
+    return () => {
+      bubbles.remove();
+      bubblesRef.current = null;
+    };
+  }, [isAuthenticated, locationsWithPeople, people, currentOnly]);
 
-    // Convert locations to GeoJSON features with circular packing for duplicates
-    // Group locations by coordinates
-    const locationGroups = {};
-    locationsWithPeople.forEach((location) => {
-      if (currentOnly && !location.is_current) return;
-      const key = `${location.longitude},${location.latitude}`;
-      if (!locationGroups[key]) {
-        locationGroups[key] = [];
-      }
-      locationGroups[key].push(location);
-    });
-
-    // Apply circular packing to each group
-    const points = [];
-    Object.entries(locationGroups).forEach(([coordKey, locations]) => {
-      const [lng, lat] = coordKey.split(',').map(Number);
-
-      if (locations.length === 1) {
-        // Single location, no offset needed
-        points.push({
-          type: "Feature",
-          properties: {
-            personId: locations[0].person.id,
-            personName: `${locations[0].person.first_name} ${locations[0].person.last_name}`,
-            profilePicture: getAvatarUrl(locations[0].person.first_name, locations[0].person.last_name, locations[0].person.profile_picture_url),
-            locationId: locations[0].id,
-          },
-          geometry: {
-            type: "Point",
-            coordinates: [lng, lat],
-          },
-        });
-      } else {
-        // Multiple locations, use d3-force for circular packing
-        const nodes = locations.map((location, i) => ({
-          x: 0,
-          y: 0,
-          location,
-        }));
-
-        // Run force simulation
-        forceSimulation(nodes)
-          .force("x", forceX(0).strength(0.5))
-          .force("y", forceY(0).strength(0.5))
-          .force("collide", forceCollide(0.001).strength(1)) // Collision radius in degrees (~150m)
-          .stop()
-          .tick(50); // Run more iterations for better settling
-
-        // Convert packed positions to GeoJSON points
-        nodes.forEach((node) => {
-          points.push({
-            type: "Feature",
-            properties: {
-              personId: node.location.person.id,
-              personName: `${node.location.person.first_name} ${node.location.person.last_name}`,
-              profilePicture: getAvatarUrl(node.location.person.first_name, node.location.person.last_name, node.location.person.profile_picture_url),
-              locationId: node.location.id,
-            },
-            geometry: {
-              type: "Point",
-              coordinates: [lng + node.x, lat + node.y],
-            },
-          });
-        });
-      }
-    });
-
-    supercluster.load(points);
-
-    // Function to update markers based on current zoom
-    function updateMarkers() {
-      const zoom = Math.floor(map.getZoom());
-      const bounds = map.getBounds();
-      const bbox = [
-        bounds.getWest(),
-        bounds.getSouth(),
-        bounds.getEast(),
-        bounds.getNorth(),
-      ];
-
-      const clusters = supercluster.getClusters(bbox, zoom);
-
-      // Clear existing markers
-      Object.values(markersRef.current).forEach(marker => marker.remove());
-      markersRef.current = {};
-
-      clusters.forEach((cluster) => {
-        const [lng, lat] = cluster.geometry.coordinates;
-        const isCluster = cluster.properties.cluster;
-
-        const matches = isCluster
-          ? cluster.properties.hasSelection
-          : cluster.properties.personId === selectedPerson?.id;
-        // MapLibre writes opacity inline, overriding CSS classes.
-        const opacity = hasVisibleSelection && !matches ? 0.3 : 1;
-        const el = document.createElement("div");
-        el.className = styles.marker;
-        if (matches) el.classList.add(styles.markerHighlighted);
-        el.style.width = "70px";
-        el.style.height = "70px";
-
-        if (isCluster) {
-          // Create cluster marker
-          const count = cluster.properties.point_count;
-          el.classList.add("cluster-marker");
-          el.style.backgroundColor = "#eff6ff";
-          el.style.color = "#1d4ed8";
-          el.style.display = "flex";
-          el.style.alignItems = "center";
-          el.style.justifyContent = "center";
-          el.style.fontSize = "18px";
-          el.style.fontWeight = "bold";
-          el.textContent = count;
-
-          // Click to zoom into cluster
-          el.addEventListener("click", (event) => {
-            event.stopPropagation();
-            const expansionZoom = Math.min(
-              supercluster.getClusterExpansionZoom(cluster.id),
-              20
-            );
-            map.flyTo({
-              center: [lng, lat],
-              zoom: expansionZoom,
-              duration: 1000,
-            });
-          });
-
-          const marker = new Marker({ element: el, opacity })
-            .setLngLat([lng, lat])
-            .addTo(map);
-
-          markersRef.current[`cluster-${cluster.id}`] = marker;
-        } else {
-          // Create individual marker
-          const { personId, profilePicture } = cluster.properties;
-          el.style.backgroundImage = `url("${profilePicture}")`;
-          el.dataset.personId = personId;
-          el.addEventListener("click", (event) => {
-            event.stopPropagation();
-            setSelectedPerson(people.find(person => person.id === personId));
-          });
-
-          const marker = new Marker({ element: el, opacity })
-            .setLngLat([lng, lat])
-            .addTo(map);
-
-          const key = `${personId}-${cluster.properties.locationId}`;
-          markersRef.current[key] = marker;
-        }
-      });
-    }
-
-    // Initial render
-    updateMarkers();
-
-    // MapLibre positions markers during gestures. Regroup once the camera settles.
-    map.on("moveend", updateMarkers);
-    return () => map.off("moveend", updateMarkers);
-  }, [locationsWithPeople, people, selectedPerson, currentOnly]);
+  useEffect(() => {
+    bubblesRef.current?.highlight(selectedPerson?.id);
+  }, [isAuthenticated, locationsWithPeople, people, currentOnly, selectedPerson]);
 
   // Searching frames the contact. A marker click preserves the current camera.
   function selectFromSearch(person) {
