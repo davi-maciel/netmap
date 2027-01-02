@@ -8,6 +8,7 @@ import Supercluster from "supercluster";
 import { forceSimulation, forceCollide, forceX, forceY } from "d3-force";
 import styles from "./page.module.css";
 import { getLocationsWithPeople, getPeopleWithLocations } from "@/lib/api";
+import LocationFilter from "./LocationFilter";
 import SearchBar from "./SearchBar";
 import PersonDetailsCard from "./PersonDetailsCard";
 import AddPersonButton from "./AddPersonButton";
@@ -29,6 +30,7 @@ export default function Home() {
   const mapRef = useRef(null);
   const markersRef = useRef({});
   const mapInitializedRef = useRef(false); // Track if map has been initialized
+  const [currentOnly, setCurrentOnly] = useState(false);
   const [selectedPerson, setSelectedPerson] = useState(null);
   const [isAddPersonOpen, setIsAddPersonOpen] = useState(false);
   const [isApiKeysOpen, setIsApiKeysOpen] = useState(false);
@@ -144,6 +146,8 @@ export default function Home() {
 
     const map = mapRef.current;
 
+    const hasVisibleSelection = selectedPerson?.locations.some(loc => !currentOnly || loc.is_current);
+
     // Create supercluster index
     const supercluster = new Supercluster({
       // A cluster stays highlighted while any of its locations belongs to the selection.
@@ -159,6 +163,7 @@ export default function Home() {
     // Group locations by coordinates
     const locationGroups = {};
     locationsWithPeople.forEach((location) => {
+      if (currentOnly && !location.is_current) return;
       const key = `${location.longitude},${location.latitude}`;
       if (!locationGroups[key]) {
         locationGroups[key] = [];
@@ -248,7 +253,7 @@ export default function Home() {
           ? cluster.properties.hasSelection
           : cluster.properties.personId === selectedPerson?.id;
         // MapLibre writes opacity inline, overriding CSS classes.
-        const opacity = selectedPerson && !matches ? 0.3 : 1;
+        const opacity = hasVisibleSelection && !matches ? 0.3 : 1;
         const el = document.createElement("div");
         el.className = styles.marker;
         if (matches) el.classList.add(styles.markerHighlighted);
@@ -313,13 +318,14 @@ export default function Home() {
     // MapLibre positions markers during gestures. Regroup once the camera settles.
     map.on("moveend", updateMarkers);
     return () => map.off("moveend", updateMarkers);
-  }, [locationsWithPeople, people, selectedPerson]);
+  }, [locationsWithPeople, people, selectedPerson, currentOnly]);
 
   // Searching frames the contact. A marker click preserves the current camera.
   function selectFromSearch(person) {
     setSelectedPerson(person);
     if (!person?.locations.length || !mapRef.current) return;
-    const personLocations = person.locations;
+    const personLocations = person.locations.filter(loc => !currentOnly || loc.is_current);
+    if (!personLocations.length) return;
 
     // If person has only one location, fly to it
     if (personLocations.length === 1) {
@@ -356,6 +362,11 @@ export default function Home() {
           people={people}
           selectedPerson={selectedPerson}
           onSelectPerson={selectFromSearch}
+        />
+        <LocationFilter
+          active={currentOnly}
+          onChange={setCurrentOnly}
+          empty={!selectedPerson && people.length > 0 && !locationsWithPeople.some(loc => loc.is_current)}
         />
         <PersonDetailsCard
           person={selectedPerson}

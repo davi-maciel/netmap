@@ -42,6 +42,8 @@ Location: \`connection\` (required, up to 50 characters) plus either
 - \`place\`: a name to look up, such as "Paris, France" or "Stanford University", optionally with your own \`label\`; or
 - \`label\`, \`latitude\` and \`longitude\`.
 
+Optional \`is_current\` (boolean) marks one existing connection as current. Setting it to true clears the previous choice. Only set it on explicit instructions. When replacing all locations, include the flag to retain it.
+
 Usual connections: Hometown, Home, Work, College, Grad School, School, Family, Travel, Other. Any other short text works too.
 
 ## Examples

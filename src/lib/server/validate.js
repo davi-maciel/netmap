@@ -5,7 +5,7 @@ const MAX_PEOPLE = 50;
 const MAX_LOCATIONS = 20;
 
 const PERSON_FIELDS = ["first_name", "last_name", "bio", "locations"];
-const LOCATION_FIELDS = ["place", "label", "latitude", "longitude", "connection"];
+const LOCATION_FIELDS = ["place", "label", "latitude", "longitude", "connection", "is_current"];
 
 function checkObject(value, path, allowed) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -61,6 +61,10 @@ function location(input, path, partial) {
   const result = {};
   const has = (name) => input[name] !== undefined;
 
+  if (has("is_current")) {
+    if (typeof input.is_current !== "boolean") throw invalid(`${field(path, "is_current")} must be a boolean`);
+    result.is_current = input.is_current;
+  }
   if (has("connection") || !partial) {
     if (!has("connection")) {
       throw invalid(`${field(path, "connection")} is required, e.g. Hometown, Home, Work, College, Grad School, School, Family, Travel, Other`);
@@ -95,7 +99,9 @@ function location(input, path, partial) {
 function locationList(input, path) {
   if (!Array.isArray(input)) throw invalid(`${path} must be an array`);
   if (input.length > MAX_LOCATIONS) throw invalid(`${path} can have at most ${MAX_LOCATIONS} items`);
-  return input.map((item, index) => location(item, `${path}[${index}]`, false));
+  const locations = input.map((item, index) => location(item, `${path}[${index}]`, false));
+  if (locations.filter(item => item.is_current).length > 1) throw invalid("Only one location can be current");
+  return locations;
 }
 
 function person(input, path, partial, extraFields = []) {

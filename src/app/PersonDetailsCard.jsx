@@ -5,6 +5,7 @@ import stylesMap from "./page.module.css";
 import React, { useState, useEffect } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import LocationList from "./LocationList";
 import LocationAutocomplete from "./LocationAutocomplete";
 import { compressProfilePicture } from "../lib/imageCompression";
 import { getAvatarUrl } from "../lib/avatar";
@@ -164,13 +165,6 @@ const PersonDetailsCard = ({
     });
   };
 
-  const handleRemoveLocation = (indexToRemove) => {
-    setFormData((prev) => ({
-      ...prev,
-      locations: prev.locations.filter((_, index) => index !== indexToRemove),
-    }));
-  };
-
   const handleLocationChange = (locationData) => {
     setNewLocation((prev) => ({
       ...prev,
@@ -240,7 +234,7 @@ const PersonDetailsCard = ({
     <div
       className="mt-4 bg-white/80 backdrop-blur-md border border-white/30 rounded-xl shadow-xl overflow-hidden flex flex-col"
       style={{
-        height: "calc(100vh - 120px)",
+        height: "calc(100dvh - 172px)",
       }}
     >
       {/* Profile Picture Header */}
@@ -353,6 +347,9 @@ const PersonDetailsCard = ({
                           </div>
                           <div className="text-sm text-gray-600 mt-0.5">
                             {location.connection}
+                            {location.is_current && (
+                              <span className="ml-2 inline-block rounded-full bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-800">Current</span>
+                            )}
                           </div>
                         </div>
                       </div>
@@ -422,33 +419,10 @@ const PersonDetailsCard = ({
                     `(${formData.locations.length})`}
                 </label>
 
-                {/* Display added locations */}
-                {formData.locations.length > 0 && (
-                  <div className="space-y-2 mb-3">
-                    {formData.locations.map((location, index) => (
-                      <div
-                        key={location.id || index}
-                        className="flex items-start gap-2 p-2 bg-blue-50/50 border border-blue-100 rounded-lg"
-                      >
-                        <div className="flex-1 min-w-0">
-                          <div className="text-sm font-medium text-gray-900 truncate">
-                            📍 {location.label}
-                          </div>
-                          <div className="text-xs text-gray-600 mt-0.5">
-                            {location.connection}
-                          </div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveLocation(index)}
-                          className="flex-shrink-0 w-6 h-6 flex items-center justify-center text-gray-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
-                        >
-                          ✕
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                <LocationList
+                  locations={formData.locations}
+                  onChange={locations => setFormData(prev => ({ ...prev, locations }))}
+                />
 
                 {/* Add new location form */}
                 <div className="space-y-2">

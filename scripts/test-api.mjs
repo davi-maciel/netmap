@@ -307,3 +307,39 @@ test('looks up places by name', { skip: process.env.SKIP_PLACES && 'SKIP_PLACES 
   assert.equal(missing.status, 422)
   assert.equal((await call('GET', '/people?q=nowhere')).body.total, 0)
 })
+
+test('current location is optional, exclusive, and retained on unrelated edits', async () => {
+  const person = await addPerson('Current', { locations: [PARIS, { ...PARIS, label: 'Lyon', is_current: true }] })
+  const path = `/people/${person.id}/locations`
+  const [first, second] = person.locations
+  assert.deepEqual(person.locations.map(l => l.is_current), [false, true])
+  const moved = await call('PATCH', `${path}/${first.id}`, { is_current: true })
+  assert.deepEqual(moved.body.locations, [{ ...first, is_current: true }, { ...second, is_current: false }])
+  const edited = await call('PATCH', `${path}/${first.id}`, { connection: 'College' })
+  assert.equal(edited.body.locations[0].is_current, true)
+  const another = await call('POST', path, { ...PARIS, label: 'Nice', is_current: true })
+  assert.deepEqual(another.body.locations.map(l => l.is_current), [false, false, true])
+  assert.equal((await call('POST', path, { ...PARIS, is_current: 'true' })).status, 400)
+  const current = { ...PARIS, is_current: true }
+  assert.equal((await call('POST', path, { locations: [current, current] })).status, 400)
+})
+
+test('editor preserves saved locations, rolls back conflicts and enforces ownership', async () => {
+  const person = await addPerson('Editor')
+  const [original] = person.locations
+  const save = (client, locations) => client.rpc('save_person_locations', {
+    p_person_id: person.id, p_locations: locations,
+  })
+  assert.ok((await save(other, [])).error)
+  const added = { ...PARIS, label: 'Boston', is_current: true }
+  const marked = { ...original, is_current: true }
+  assert.ok((await save(owner, [marked, added])).error)
+  const result = await save(owner, [original, added])
+  assert.ifError(result.error)
+  assert.equal(result.data.length, 2)
+  assert.equal(result.data[0].id, original.id)
+  assert.equal(result.data[1].is_current, true)
+  const cleared = await save(owner, [original])
+  assert.ifError(cleared.error)
+  assert.deepEqual(cleared.data.map(l => l.is_current), [false])
+})

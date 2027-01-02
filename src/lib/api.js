@@ -22,6 +22,7 @@ export async function getPeopleWithLocations() {
             .from('locations')
             .select('*')
             .in('person_id', peopleIds)
+            .order('created_at')
 
         if (locationsError) throw locationsError
 
@@ -103,6 +104,7 @@ export async function addPerson({ firstName, lastName, bio, locations, profilePi
         if (locations && locations.length > 0) {
             const locationsToInsert = locations.map(loc => ({
                 person_id: person.id,
+                is_current: loc.is_current === true,
                 label: sanitizeText(loc.label, INPUT_LIMITS.LOCATION_LABEL),
                 latitude: loc.latitude,
                 longitude: loc.longitude,
@@ -163,33 +165,20 @@ export async function updatePerson(personId, { firstName, lastName, bio, locatio
 
         if (personError) throw personError
 
-        // Delete old locations
-        await supabase
-            .from('locations')
-            .delete()
-            .eq('person_id', personId)
-
-        // Insert new locations
-        if (locations && locations.length > 0) {
-            const locationsToInsert = locations.map(loc => ({
-                person_id: personId,
+        const { data: savedLocations, error: locationsError } = await supabase.rpc('save_person_locations', {
+            p_person_id: personId,
+            p_locations: locations.map(loc => ({
+                // New rows use numeric temporary IDs in the editor.
+                id: typeof loc.id === 'string' ? loc.id : null,
                 label: sanitizeText(loc.label, INPUT_LIMITS.LOCATION_LABEL),
                 latitude: loc.latitude,
                 longitude: loc.longitude,
-                connection: sanitizeText(loc.connection, INPUT_LIMITS.CONNECTION)
+                connection: sanitizeText(loc.connection, INPUT_LIMITS.CONNECTION),
+                is_current: loc.is_current === true
             }))
-
-            const { data: insertedLocations, error: locationsError } = await supabase
-                .from('locations')
-                .insert(locationsToInsert)
-                .select()
-
-            if (locationsError) throw locationsError
-
-            return { ...person, locations: insertedLocations }
-        }
-
-        return { ...person, locations: [] }
+        })
+        if (locationsError) throw locationsError
+        return { ...person, locations: savedLocations }
     } catch (error) {
         console.error('Error:', error)
         throw error
