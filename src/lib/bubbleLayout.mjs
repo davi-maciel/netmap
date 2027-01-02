@@ -86,3 +86,65 @@ export function separate(pins) {
     if (!moved) break
   }
 }
+
+// Each step replaces exactly one layer of parents with their children.
+// A change of direction only changes the destination, never the current frame.
+export function splitTimeline(groups, zoom) {
+  const midpoint = group => (group.start + group.end) / 2
+  const levels = [...new Set(groups.map(midpoint))].sort((a, b) => a - b)
+  for (const group of groups) group.level = levels.indexOf(midpoint(group))
+  let target = levels.filter(level => zoom >= level).length
+  let position = target
+  return {
+    get position() { return position },
+    aim(z) {
+      // Keep tiny wheel/pinch corrections near a boundary from toggling it.
+      while (target < levels.length && z >= levels[target] + .08) target++
+      while (target > 0 && z < levels[target - 1] - .08) target--
+    },
+    advance(ms, reduced) {
+      const delta = target - position
+      const step = Math.min(50, Math.max(0, ms)) * Math.max(1, 2 * Math.abs(delta) - 1) / 320
+      position = reduced || Math.abs(delta) <= step ? target : position + Math.sign(delta) * step
+      for (const group of groups) group.progress = clamp(position - group.level)
+      return position !== target
+    },
+  }
+}
+
+// Retain screen-space offsets per grouping level. Starting every collision
+// pass at raw coordinates makes densely packed neighbors swap places on zoom.
+export function stableSeparation() {
+  const layouts = new Map()
+  return (pins, level, zoom) => {
+    const previous = layouts.get(level)
+    const delta = previous ? Math.abs(zoom - previous.zoom) : Infinity
+    if (!delta && pins.every(pin => previous.offsets.get(pin.node ?? pin)?.size === pin.size)) {
+      for (const pin of pins) {
+        const offset = previous.offsets.get(pin.node ?? pin)
+        pin.x += offset.x
+        pin.y += offset.y
+      }
+      return
+    }
+    const keep = Math.exp(-delta * .75)
+    const offsets = new WeakMap()
+    for (const pin of pins) {
+      const key = pin.node ?? pin
+      const old = previous?.offsets.get(key)
+      offsets.set(key, { x: pin.x, y: pin.y, size: pin.size })
+      if (old && old.size === pin.size) {
+        // Release displacement progressively as the map makes room.
+        pin.x += old.x * keep
+        pin.y += old.y * keep
+      }
+    }
+    separate(pins)
+    for (const pin of pins) {
+      const offset = offsets.get(pin.node ?? pin)
+      offset.x = pin.x - offset.x
+      offset.y = pin.y - offset.y
+    }
+    layouts.set(level, { zoom, offsets })
+  }
+}

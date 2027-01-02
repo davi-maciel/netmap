@@ -1,4 +1,4 @@
-import { buildGroups, clamp, ringSlots, separate, smooth } from '../lib/bubbleLayout.mjs'
+import { buildGroups, clamp, ringSlots, stableSeparation, smooth, splitTimeline } from '../lib/bubbleLayout.mjs'
 import { getAvatarUrl } from '../lib/avatar'
 import styles from './page.module.css'
 
@@ -74,6 +74,8 @@ export function mountBubbles(map, locations, { select, expand }) {
     }
   }
   roots.forEach(prepare)
+  const place = stableSeparation()
+  const timeline = splitTimeline(groups, map.getZoom())
   for (const list of coincident.values()) {
     const slots = ringSlots(list.length)
     const rings = Math.max(...slots.map(([x, y]) => Math.hypot(x, y)))
@@ -109,12 +111,13 @@ export function mountBubbles(map, locations, { select, expand }) {
     const width = layer.clientWidth, height = layer.clientHeight
     const base = width < 768 ? 50 : 70
     const center = map.getCenter().lng
-    const pins = [], drops = [], next = new Set()
+    const pins = [], collapsed = [], drops = [], next = new Set()
     function drop(x, y, r) {
       if (r > .5 && x > -r && x < width + r && y > -r && y < height + r) {
         drops.push({ x, y, r })
       }
     }
+    let blend = 0
     function project(node) {
       const [lng, lat] = node.coordinates
       const point = map.project([lng + 360 * Math.round((center - lng) / 360), lat])
@@ -127,11 +130,30 @@ export function mountBubbles(map, locations, { select, expand }) {
         node.x += node.slot[0] * (node.size + 6)
         node.y += node.slot[1] * (node.size + 6)
       }
-      if (node.children && node.progress > 0) node.children.forEach(project)
-      else pins.push(node)
+      if (node.progress > 0) {
+        if (node.progress < 1) {
+          blend = smooth(0, 1, node.progress)
+          collapsed.push({ node, x: node.x, y: node.y, size: node.size })
+        }
+        node.children.forEach(project)
+      } else pins.push(node)
     }
     roots.forEach(project)
-    separate(pins)
+    // Resolve collisions at both ends, including neighboring pins. Otherwise
+    // their offsets jump when a parent first gives way to its children.
+    if (collapsed.length) {
+      const children = new Set(collapsed.flatMap(({ node }) => node.children))
+      for (const node of pins) {
+        if (!children.has(node)) collapsed.push({ node, x: node.x, y: node.y, size: node.size })
+      }
+      place(collapsed, Math.floor(timeline.position), map.getZoom())
+      place(pins, Math.ceil(timeline.position), map.getZoom())
+      for (const { node, x, y } of collapsed) {
+        const t = node.progress ? 0 : blend
+        node.x = x + (node.x - x) * t
+        node.y = y + (node.y - y) * t
+      }
+    } else place(pins, timeline.position, map.getZoom())
 
     function paint(node, x, y, scale, alpha) {
       const p = node.progress || 0
@@ -145,10 +167,10 @@ export function mountBubbles(map, locations, { select, expand }) {
           const cy = y + (child.y - y) * u
           const radius = Math.sqrt(u)
           if (p < .95) drop(cx, cy, child.size * radius / 2)
-          paint(child, cx, cy, scale * radius, alpha * smooth(.18, .83, p))
+          paint(child, cx, cy, scale * radius, alpha * smooth(.32, .68, p))
         }
-        alpha *= 1 - smooth(.05, .36, p)
-        scale *= 1 - smooth(.1, .65, p)
+        alpha *= 1 - smooth(.32, .68, p)
+        scale *= 1 - smooth(.32, .86, p)
       }
       if (alpha <= 0 || x < -base || x > width + base || y < -base || y > height + base) return
       const el = node.el ??= button(node)
@@ -166,48 +188,15 @@ export function mountBubbles(map, locations, { select, expand }) {
     liquid(canvas, drops, width, height)
   }
 
-  // Zoom drives the split in both directions. Settle fractional zoom stops so
-  // nobody is left half faded or trapped under the parent after a pinch.
   function animate(now) {
-    pending = 0
-    const step = reduced.matches ? 1 : Math.max(0, Math.min(64, now - last)) / 440
+    const moving = timeline.advance(now - last, reduced.matches)
     last = now
-    let moving = false
-    for (const group of groups) {
-      const delta = group.target - group.progress
-      if (Math.abs(delta) <= step) group.progress = group.target
-      else {
-        group.progress += Math.sign(delta) * step
-        moving = true
-      }
-    }
+    pending = moving ? requestAnimationFrame(animate) : 0
     draw()
-    if (moving) pending = requestAnimationFrame(animate)
   }
 
-  function zoom(event) {
-    const z = map.getZoom()
-    for (const group of groups) {
-      const amount = clamp((z - group.start) / (group.end - group.start))
-      if (event?.type === 'zoom' && !reduced.matches) {
-        // Resume from a settled endpoint instead of replaying a partial
-        // transition on every notch of the wheel.
-        const start = group.rest
-        if (start > 0 && start < .5 && amount >= start) {
-          group.target = (amount - start) / (1 - start)
-        } else if (start >= .5 && start < 1 && amount <= start) {
-          group.target = amount / start
-        } else if (start > 0 && start < 1) {
-          group.target = Math.round(start)
-        } else {
-          group.target = amount
-        }
-      } else {
-        group.rest = amount
-        group.target = Math.round(amount)
-      }
-      if (!event || reduced.matches) group.progress = group.target
-    }
+  function zoom() {
+    timeline.aim(map.getZoom())
     if (!pending) {
       last = performance.now()
       pending = requestAnimationFrame(animate)
@@ -216,10 +205,10 @@ export function mountBubbles(map, locations, { select, expand }) {
   function move() {
     if (!pending) draw()
   }
-  zoom()
+  timeline.advance(0, true)
+  draw()
   map.on('move', move)
   map.on('zoom', zoom)
-  map.on('zoomend', zoom)
   map.on('resize', move)
   return {
     highlight(id) {
@@ -237,7 +226,6 @@ export function mountBubbles(map, locations, { select, expand }) {
       cancelAnimationFrame(pending)
       map.off('move', move)
       map.off('zoom', zoom)
-      map.off('zoomend', zoom)
       map.off('resize', move)
       layer.remove()
     },
