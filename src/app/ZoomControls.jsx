@@ -1,19 +1,13 @@
 "use client";
 
-import React from "react";
+import styles from "./page.module.css";
 
-/**
- * ZoomControls - Custom zoom buttons
- * - Replaces default MapLibre controls for better styling control
- * - Matches AddPersonButton aesthetic (frosted glass, rounded)
- * - Positioned bottom-right, above Logout button
- */
 const ZoomControls = ({ onZoomIn, onZoomOut }) => {
     return (
-        <div className="absolute bottom-20 right-5 z-10 flex flex-col bg-white/80 backdrop-blur-md border border-white/30 rounded-xl shadow-lg overflow-hidden">
+        <div className={`${styles.zoom} absolute z-10 flex flex-col bg-white/80 backdrop-blur-md border border-white/30 rounded-xl shadow-lg overflow-hidden`}>
             <button
                 onClick={onZoomIn}
-                className="w-10 h-10 flex items-center justify-center hover:bg-white/90 transition-colors active:bg-white/70"
+                className="w-11 h-11 flex items-center justify-center hover:bg-white/90 transition-colors active:bg-white/70"
                 aria-label="Zoom In"
             >
                 <svg
@@ -34,7 +28,7 @@ const ZoomControls = ({ onZoomIn, onZoomOut }) => {
             <div className="h-[1px] w-full bg-gray-200/50" />
             <button
                 onClick={onZoomOut}
-                className="w-10 h-10 flex items-center justify-center hover:bg-white/90 transition-colors active:bg-white/70"
+                className="w-11 h-11 flex items-center justify-center hover:bg-white/90 transition-colors active:bg-white/70"
                 aria-label="Zoom Out"
             >
                 <svg

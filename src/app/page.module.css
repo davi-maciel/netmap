@@ -78,3 +78,38 @@
   font-size: 18px;
   font-weight: bold;
 }
+
+.accountButton, .add, .zoom {
+  right: max(20px, env(safe-area-inset-right));
+}
+.accountButton {
+  top: max(20px, env(safe-area-inset-top));
+}
+.add {
+  top: calc(max(20px, env(safe-area-inset-top)) + 60px);
+}
+.zoom {
+  bottom: max(20px, env(safe-area-inset-bottom));
+}
+.accountPanel {
+  position: fixed;
+  inset: max(20px, env(safe-area-inset-top)) calc(max(20px, env(safe-area-inset-right)) + 60px) auto auto;
+  margin: 0;
+  width: min(280px, 100vw - 40px);
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 680px) {
+  .accountPanel {
+    top: calc(max(20px, env(safe-area-inset-top)) + 120px);
+    right: max(20px, env(safe-area-inset-right));
+    max-height: calc(100dvh - 160px - env(safe-area-inset-top));
+  }
+  .searchBarOverlay {
+    width: min(285px, 100vw - 100px);
+  }
+  .searchBarOverlay input {
+    padding-inline-start: 50px;
+  }
+}

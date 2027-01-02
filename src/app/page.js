@@ -13,9 +13,8 @@ import PersonDetailsCard from "./PersonDetailsCard";
 import AddPersonButton from "./AddPersonButton";
 import AddPersonCard from "./AddPersonCard";
 import Notification from "./Notification";
-import ApiKeysButton from "./ApiKeysButton";
+import AccountMenu from "./AccountMenu";
 import ApiKeysCard from "./ApiKeysCard";
-import LogoutButton from "./LogoutButton";
 import ZoomControls from "./ZoomControls";
 import { supabase } from '@/lib/supabase';
 import { addPerson } from '@/lib/api';
@@ -33,26 +32,32 @@ export default function Home() {
   const [isAddPersonOpen, setIsAddPersonOpen] = useState(false);
   const [isApiKeysOpen, setIsApiKeysOpen] = useState(false);
   const [notification, setNotification] = useState(null); // {message, type}
+  const [email, setEmail] = useState("");
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [people, setPeople] = useState([])
   const [isLoading, setIsLoading] = useState(true);
   const [locationsWithPeople, setLocationsWithPeople] = useState([])
 
-  // Check authentication on mount
+  // Supabase sends the initial session and subsequent sign-in changes.
   useEffect(() => {
-    const checkAuth = async () => {
-      const { data: { session } } = await supabase.auth.getSession()
-
+    let accountId;
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_, session) => {
       if (!session) {
-        router.push("/login")
-        return
+        setIsAuthenticated(false);
+        router.replace("/login");
+        return;
       }
-
-      setIsAuthenticated(true)
-      setIsLoading(false)
-    }
-
-    checkAuth()
+      if (accountId && accountId !== session.user.id) {
+        // Never display the previous account's pins under a new email.
+        window.location.reload();
+        return;
+      }
+      accountId = session.user.id;
+      setEmail(session.user.email || "");
+      setIsAuthenticated(true);
+      setIsLoading(false);
+    });
+    return () => subscription.unsubscribe();
   }, [router]);
 
   // Load people data
@@ -198,7 +203,7 @@ export default function Home() {
   return (
     <div className={styles.container}>
       <div ref={mapContainerRef} className={styles.mapContainer} />
-      <div className={styles.searchBarOverlay}>
+      <div className={styles.searchBarOverlay} hidden={isAddPersonOpen || isApiKeysOpen}>
         <SearchBar
           people={people}
           selectedPerson={selectedPerson}
@@ -304,16 +309,26 @@ export default function Home() {
         />
       ) : (
         <>
-          <AddPersonButton onClick={() => setIsAddPersonOpen(true)} />
+          <AddPersonButton onClick={() => {
+            setSelectedPerson(null);
+            setIsApiKeysOpen(false);
+            setIsAddPersonOpen(true);
+          }} />
           <ZoomControls
             onZoomIn={() => mapRef.current?.zoomIn()}
             onZoomOut={() => mapRef.current?.zoomOut()}
           />
-          <LogoutButton onClick={async () => {
-            await supabase.auth.signOut()
-            router.push("/login")
-          }} />
-          <ApiKeysButton onClick={() => setIsApiKeysOpen(true)} />
+          <AccountMenu
+            email={email}
+            onApiKeys={() => {
+              setSelectedPerson(null);
+              setIsApiKeysOpen(true);
+            }}
+            onLogout={async () => {
+              const { error } = await supabase.auth.signOut();
+              if (error) setNotification({ type: "error", message: "Could not log out. Please try again." });
+            }}
+          />
           {isApiKeysOpen && (
             <ApiKeysCard
               onClose={() => setIsApiKeysOpen(false)}

@@ -1,17 +1,12 @@
 "use client";
 
-import React from "react";
+import styles from "./page.module.css";
 
-/**
- * AddPersonButton - Circular button to add new people
- * - Matches the frosted glass aesthetic of SearchBar and Zoom controls
- * - Positioned in top-right corner
- */
 const AddPersonButton = ({ onClick }) => {
     return (
         <button
             onClick={onClick}
-            className="absolute top-5 right-5 z-10 w-12 h-12 flex items-center justify-center bg-white/80 backdrop-blur-md border border-white/30 rounded-full shadow-lg hover:bg-white/90 transition-all hover:scale-105 active:scale-95"
+            className={`${styles.add} absolute z-10 w-12 h-12 flex items-center justify-center bg-white/80 backdrop-blur-md border border-white/30 rounded-full shadow-lg hover:bg-white/90 transition-all hover:scale-105 active:scale-95`}
             aria-label="Add Person"
         >
             <svg

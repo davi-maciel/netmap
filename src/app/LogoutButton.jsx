@@ -2,16 +2,11 @@
 
 import React from "react";
 
-/**
- * LogoutButton - Logout button positioned below the add person button
- * - Frosted glass aesthetic matching other UI elements
- * - Same positioning style as AddPersonButton
- */
 const LogoutButton = ({ onClick }) => {
     return (
         <button
             onClick={onClick}
-            className="absolute bottom-5 right-5 z-10 px-4 py-2.5 bg-white/80 backdrop-blur-md border border-white/30 rounded-xl shadow-lg hover:bg-white/90 transition-all hover:scale-105 active:scale-95 flex items-center gap-2"
+            className="w-full flex items-center gap-3 rounded-xl px-3 min-h-11 hover:bg-slate-100"
             title="Logout"
         >
             <svg className="w-5 h-5 text-gray-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
