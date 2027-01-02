@@ -152,6 +152,7 @@ export default function Home() {
         setSelectedPerson(people.find(person => person.id === personId));
       },
       expand(center, zoom) {
+        setSelectedPerson(null);
         map.flyTo({ center, zoom, duration: 1200 });
       },
     });
